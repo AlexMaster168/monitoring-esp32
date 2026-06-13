@@ -32,8 +32,17 @@ function Warn($m)  { Write-Host "[run-local] $m" -ForegroundColor Yellow }
 function Die($m)   { Write-Host "[run-local] $m" -ForegroundColor Red; exit 1 }
 
 function Test-Port([int]$port) {
-    try { (Test-NetConnection localhost -Port $port -InformationLevel Quiet -WarningAction SilentlyContinue) }
-    catch { $false }
+    $client = New-Object System.Net.Sockets.TcpClient
+    try {
+        $async = $client.BeginConnect("127.0.0.1", $port, $null, $null)
+        if (-not $async.AsyncWaitHandle.WaitOne(500, $false)) { return $false }
+        $client.EndConnect($async)
+        return $true
+    } catch {
+        return $false
+    } finally {
+        $client.Close()
+    }
 }
 function Wait-Port([int]$port, [int]$timeoutSec, [string]$name) {
     for ($i = 0; $i -lt $timeoutSec; $i++) {
@@ -71,6 +80,11 @@ Info "mosquitto: $mosq"
 $env:MYSQL_PWD = "root"
 function Sql([string]$q) { & $mysql -u root monitoring -N -B -e $q }
 function SqlRoot([string]$q) { & $mysql -u root -N -B -e $q }
+function SqlScalar([string]$q) {
+    $r = Sql $q
+    if ($null -eq $r) { return "" }
+    return ([string]$r).Trim()
+}
 
 # ------------------------------------------------------------------
 # 1) MySQL
@@ -102,7 +116,9 @@ CREATE TABLE IF NOT EXISTS SESSION (
   PRINCIPAL_NAME VARCHAR(100), CONSTRAINT SESSION_PK PRIMARY KEY (PRIMARY_ID)
 ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC;
 "@ | Out-Null
-Sql "CREATE UNIQUE INDEX SESSION_IX1 ON SESSION (SESSION_ID);" 2>$null | Out-Null
+if ((SqlScalar "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'SESSION' AND index_name = 'SESSION_IX1';") -eq "0") {
+    Sql "CREATE UNIQUE INDEX SESSION_IX1 ON SESSION (SESSION_ID);" | Out-Null
+}
 Sql @"
 CREATE TABLE IF NOT EXISTS SESSION_ATTRIBUTES (
   SESSION_PRIMARY_ID CHAR(36) NOT NULL, ATTRIBUTE_NAME VARCHAR(200) NOT NULL,
@@ -130,8 +146,8 @@ if (Test-Port 8080) {
     Info "Backend already running on :8080"
 } else {
     Info "Starting backend (gradle bootRun, profile=local) in a new window..."
-    $beCmd = "`$env:JAVA_HOME='$jdk'; `$env:PATH=`"`$env:JAVA_HOME\bin;`$env:PATH`"; Set-Location '$repo'; .\gradlew.bat bootRun --args='--spring.profiles.active=local'"
-    Start-Process powershell -ArgumentList "-NoExit","-Command",$beCmd
+    $beCmd = "set `"JAVA_HOME=$jdk`" && set `"PATH=$jdk\bin;%PATH%`" && cd /d `"$repo`" && gradlew.bat bootRun --args=--spring.profiles.active=local"
+    Start-Process cmd.exe -ArgumentList "/k",$beCmd
     Info "Waiting for backend on :8080 (compiling, ~30-60s)..."
     if (-not (Wait-Port 8080 180 "Backend")) { Die "Backend did not come up on :8080 - check its window" }
 }
@@ -173,8 +189,8 @@ if (Test-Port 3000) {
     Info "Frontend already running on :3000"
 } else {
     Info "Starting frontend (npm run dev:local) in a new window..."
-    $feCmd = "Set-Location '$repo\src\frontend'; npm run dev:local"
-    Start-Process powershell -ArgumentList "-NoExit","-Command",$feCmd
+    $feCmd = "cd /d `"$repo\src\frontend`" && npm.cmd run dev:local"
+    Start-Process cmd.exe -ArgumentList "/k",$feCmd
     Wait-Port 3000 90 "Frontend" | Out-Null
 }
 
@@ -183,7 +199,7 @@ if (Test-Port 3000) {
 # ------------------------------------------------------------------
 if (-not $SkipSimulator) {
     Info "Starting MQTT esp32 simulator in a new window..."
-    Start-Process powershell -ArgumentList "-NoExit","-ExecutionPolicy","Bypass","-File","$repo\scripts\mqtt-simulator.ps1","-UserName",$UserName
+    Start-Process powershell.exe -ArgumentList "-NoExit","-ExecutionPolicy","Bypass","-File","$repo\scripts\mqtt-simulator.ps1","-UserName",$UserName
 }
 
 # ------------------------------------------------------------------

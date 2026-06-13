@@ -1,0 +1,14 @@
+{
+  "name": "monitoring-local",
+  "private": true,
+  "scripts": {
+    "backend:local": "gradlew.bat bootRun --args=\"--spring.profiles.active=local\"",
+    "frontend:local": "npm --prefix src/frontend run dev:local",
+    "dev": "powershell.exe -ExecutionPolicy Bypass -File .\\run-local.ps1 -NoBrowser",
+    "dev:app": "concurrently -n backend,frontend -c blue,green \"npm run backend:local\" \"npm run frontend:local\"",
+    "clean:ports": "powershell.exe -ExecutionPolicy Bypass -File .\\scripts\\kill-local-ports.ps1"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}

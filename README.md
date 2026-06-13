@@ -6,19 +6,35 @@ A comprehensive sensor monitoring platform with real-time data ingestion via MQT
 
 ### Local Development (Windows, No Docker)
 
-**One-command startup:**
+**Full project startup (recommended):**
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File run-local.ps1
 ```
 
-This script brings up the entire stack in separate windows:
+This is the full local stack command. It brings up the entire stack in separate windows:
 
 - MySQL 8 on `:3306` (credentials: `root/root`)
 - MQTT Broker (Mosquitto) on `:1883`
 - Spring Boot Backend on `:8080`
 - React Frontend on `:3000`
 - MQTT Simulator (emulates ESP32 sensors)
+
+Equivalent npm wrapper from the repository root:
+
+```powershell
+npm.cmd install
+npm.cmd run dev
+```
+
+For a real Proteus MQTT device broker, set MQTT variables first:
+
+```powershell
+$env:MQTT_BROKER_URL="tcp://139.59.148.159:1883"
+$env:MQTT_USER="proteus1121"
+$env:MQTT_PASS="SecureMonitoringProteus1121"
+npm.cmd run dev
+```
 
 **Default credentials:** `leha / leha12345`
 
@@ -75,6 +91,28 @@ powershell -ExecutionPolicy Bypass -File run-local.ps1 -UserName bob -Password s
 
 ### Manual Commands
 
+Full local stack via npm:
+
+```powershell
+npm.cmd install
+npm.cmd run dev
+```
+
+If a failed run leaves stale local processes behind, clean the project ports and start again:
+
+```powershell
+npm.cmd run clean:ports
+npm.cmd run dev
+```
+
+If infra is already running and you only need backend + frontend, use:
+
+```powershell
+npm.cmd run dev:app
+```
+
+`dev:app` uses `concurrently` and starts Spring Boot on `:8080` plus React on `:3000`.
+
 If you prefer to start services individually:
 
 ```powershell
@@ -93,6 +131,27 @@ cd src\frontend; npm run dev:local
 # Run MQTT Simulator
 pwsh scripts\mqtt-simulator.ps1 -UserName leha -IntervalSec 5
 ```
+
+### Real MQTT Device
+
+The backend subscribes to:
+
+```text
+users/{userId}/devices/{deviceId}/measurements
+```
+
+Payload must be a plain number, for example `23.47`.
+
+To point the backend at the Proteus device broker instead of local Mosquitto, set environment variables before `npm run dev`:
+
+```powershell
+$env:MQTT_BROKER_URL="tcp://139.59.148.159:1883"
+$env:MQTT_USER="proteus1121"
+$env:MQTT_PASS="SecureMonitoringProteus1121"
+npm.cmd run dev
+```
+
+In MQTT Explorer use the same host, port, username and password. In the ESP setup page, set `User ID` to the numeric database user id, not the login name.
 
 ---
 

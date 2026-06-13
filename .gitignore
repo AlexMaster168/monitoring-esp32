@@ -49,8 +49,11 @@ bin/
 
 # local run (no-docker): bundled MySQL + data
 .local/
+.env
+.env.*.local
 
 # front-end
+node_modules/
 src/frontend/node_modules
 .pnp
 .pnp.js
